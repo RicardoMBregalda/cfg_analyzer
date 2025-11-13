@@ -1,149 +1,137 @@
-import re
-
-# Bloco básico do CFG
-class BasicBlock:
+class BlocoBasico:
     def __init__(self, block_id):
         self.id = block_id
-        self.label = None  # label do bloco (ex: loop:)
-        self.instructions = []  # lista de instruções
-        self.successors = set()  # próximos blocos
+        self.label = None
+        self.instrucoes = []
+        self.sucessores = set()
 
-# Analisador de código
-class Analyzer:
-    def __init__(self):
-        self.blocks = []
-        self.label_to_block = {}  # mapeia label -> id do bloco
-    
-    # Lê arquivo e retorna linhas não vazias
-    def read_file(self, filename):
-        try:
-            with open(filename, 'r', encoding='utf-8') as f:
-                return [line.strip() for line in f if line.strip()]
-        except:
-            print(f"Erro ao ler {filename}")
-            return []
-    
-    # Verifica se é label (ex: loop:)
-    def is_label(self, line):
-        return re.match(r'^[\w]+:$', line) is not None
-    
-    # Verifica se é if goto
-    def is_if_goto(self, line):
-        return 'if' in line and 'goto' in line
-    
-    # Verifica se é goto
-    def is_goto(self, line):
-        return line.startswith('goto')
-    
-    # Pega o nome do label (ex: loop: -> loop)
-    def get_label_name(self, line):
-        return line.replace(':', '').strip()
-    
-    # Pega o destino do goto ou if goto
-    def get_goto_target(self, line):
-        parts = line.split('goto')
-        if len(parts) > 1:
-            return parts[1].strip()
-        return ""
-    
-    # Encontra onde começam os blocos
-    def find_block_starts(self, instructions):
-        starts = [0]  # sempre começa no início
-        
-        for i, inst in enumerate(instructions):
-            # label inicia novo bloco
-            if self.is_label(inst):
-                starts.append(i)
-            
-            # linha após goto/if goto inicia novo bloco
-            if i > 0:
-                prev = instructions[i-1]
-                if self.is_goto(prev) or self.is_if_goto(prev):
-                    starts.append(i)
-        
-        return sorted(set(starts))
-    
-    # Cria os blocos
-    def create_blocks(self, instructions):
-        starts = self.find_block_starts(instructions)
-        
-        for i, start in enumerate(starts):
-            # fim do bloco = início do próximo ou fim do código
-            end = starts[i+1] if i+1 < len(starts) else len(instructions)
-            
-            block = BasicBlock(i+1)
-            
-            # adiciona instruções ao bloco
-            for j in range(start, end):
-                inst = instructions[j]
-                block.instructions.append(inst)
-                
-                # se for label, mapeia label -> bloco
-                if self.is_label(inst):
-                    label = self.get_label_name(inst)
-                    block.label = label
-                    self.label_to_block[label] = block.id
-            
-            self.blocks.append(block)
-    
-    # Conecta os blocos (define sucessores)
-    def connect_blocks(self):
-        for i, block in enumerate(self.blocks):
-            if not block.instructions:
-                continue
-            
-            last = block.instructions[-1]
-            
-            # if goto: 2 sucessores (destino do goto + próximo bloco)
-            if self.is_if_goto(last):
-                target = self.get_goto_target(last)
-                if target in self.label_to_block:
-                    block.successors.add(self.label_to_block[target])
-                
-                if i + 1 < len(self.blocks):
-                    block.successors.add(self.blocks[i+1].id)
-            
-            # goto: 1 sucessor (destino do goto)
-            elif self.is_goto(last):
-                target = self.get_goto_target(last)
-                if target in self.label_to_block:
-                    block.successors.add(self.label_to_block[target])
-            
-            # instrução normal: próximo bloco
-            else:
-                if i + 1 < len(self.blocks):
-                    block.successors.add(self.blocks[i+1].id)
-    
-    # Analisa o arquivo
-    def analyze(self, filename):
-        instructions = self.read_file(filename)
-        if not instructions:
-            return
-        
-        self.create_blocks(instructions)
-        self.connect_blocks()
-        print(f"CFG criado: {len(self.blocks)} blocos")
-    
-    # Salva resultado
-    def save_output(self, filename):
-        with open(filename, 'w', encoding='utf-8') as f:
-            # cabeçalho com sucessores
-            for block in self.blocks:
-                succs = ' '.join(map(str, sorted(block.successors)))
-                f.write(f"Bloco {block.id}: succs {{ {succs} }}\n")
-            
-            f.write("\n\n")
-            
-            # blocos com instruções
-            for block in self.blocks:
-                f.write(f"Bloco {block.id}:\n")
-                for inst in block.instructions:
-                    f.write(f"{inst}\n")
-                f.write("\n")
-        
-        print(f"Salvo em {filename}")
 
-# Executa
-analyzer = Analyzer()
-analyzer.analyze("input_code.txt")
-analyzer.save_output("cfg_output.txt")
+def eh_if_goto(line):
+    return 'if' in line and 'goto' in line
+
+
+def eh_goto(line):
+    return line.startswith('goto')
+
+
+def nome_label(line):
+    return line.replace(':', '').strip()
+
+
+def eh_label(instrucao):
+    return ':' in instrucao
+
+
+def alvo_goto(line):
+    parts = line.split('goto')
+    if len(parts) > 1:
+        return parts[1].strip()
+    return ""
+
+
+def encontra_inicios_blocos(instrucoes):
+    inicios = [0]  # primeira instrução sempre inicia um bloco
+    
+    for i, inst in enumerate(instrucoes):
+        # label inicia novo bloco
+        if eh_label(inst):
+            inicios.append(i)
+        
+        # linha após goto/if goto inicia novo bloco
+        if i > 0:
+            prev = instrucoes[i-1]
+            if eh_goto(prev) or eh_if_goto(prev):
+                inicios.append(i)
+    
+    return sorted(set(inicios))
+
+
+def cria_blocos(instrucoes):
+    starts = encontra_inicios_blocos(instrucoes)
+    blocos = []
+    label_para_bloco = {}  # mapeia label -> id do bloco
+    
+    for i, start in enumerate(starts):
+        end = starts[i+1] if i+1 < len(starts) else len(instrucoes)
+        
+        bloco = BlocoBasico(i+1)
+        
+        for j in range(start, end):
+            inst = instrucoes[j]
+            bloco.instrucoes.append(inst)
+            
+            # se for label, mapeia label -> bloco
+            if eh_label(inst):
+                label = nome_label(inst)
+                bloco.label = label
+                label_para_bloco[label] = bloco.id
+        
+        blocos.append(bloco)
+    
+    return blocos, label_para_bloco
+
+
+def conecta_blocos(blocos, label_para_bloco):
+    for i, bloco in enumerate(blocos):
+        if not bloco.instrucoes:
+            continue
+        
+        last = bloco.instrucoes[-1]
+        
+        # destino do goto e próximo bloco
+        if eh_if_goto(last):
+            target = alvo_goto(last)
+            if target in label_para_bloco:
+                bloco.sucessores.add(label_para_bloco[target])
+            
+            if i + 1 < len(blocos):
+                bloco.sucessores.add(blocos[i+1].id)
+        
+        # destino do goto
+        elif eh_goto(last):
+            target = alvo_goto(last)
+            if target in label_para_bloco:
+                bloco.sucessores.add(label_para_bloco[target])
+        
+        # instrução normal: próximo bloco
+        else:
+            if i + 1 < len(blocos):
+                bloco.sucessores.add(blocos[i+1].id)
+    
+    return blocos
+
+
+def main():
+    arquivo_entrada = "instrucoes.txt"
+    arquivo_saida = "saida.txt"
+    instrucoes = []
+    
+    with open(arquivo_entrada, 'r', encoding='utf-8') as f:
+        for line in f:
+            linha_limpa = line.strip()
+            if linha_limpa:
+                instrucoes.append(linha_limpa)
+    
+    blocos, label_para_bloco = cria_blocos(instrucoes)
+    blocos = conecta_blocos(blocos, label_para_bloco)
+    
+    with open(arquivo_saida, 'w', encoding='utf-8') as f:
+        # cabeçalho com sucessores
+        for bloco in blocos:
+            succs = ' '.join(map(str, sorted(bloco.sucessores)))
+            f.write(f"Bloco {bloco.id}: succs {{ {succs} }}\n")
+        
+        f.write("\n\n")
+        
+        # blocos com instruções
+        for bloco in blocos:
+            f.write(f"Bloco {bloco.id}:\n")
+            for inst in bloco.instrucoes:
+                f.write(f"{inst}\n")
+            f.write("\n")
+    
+    print(f"Salvo em {arquivo_saida}")
+
+
+if __name__ == "__main__":
+    main()
